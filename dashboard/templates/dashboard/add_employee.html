@@ -1,0 +1,65 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Add Employee — MYL Organics{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 style="font-size:1.4rem;font-weight:700;"><i class="fas fa-user-plus me-2" style="color:var(--ok)"></i>Add New Employee</h1>
+    <a href="{% url 'dashboard:dashboard' %}" class="btn-a"><i class="fas fa-arrow-left me-1"></i>Back to Dashboard</a>
+</div>
+
+{% if messages %}
+{% for msg in messages %}
+<div class="panel" style="border-left:4px solid var(--ok);padding:14px 18px">
+    <i class="fas fa-check-circle me-2" style="color:var(--ok)"></i>{{ msg }}
+</div>
+{% endfor %}
+{% endif %}
+
+<form method="post">
+    {% csrf_token %}
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="panel">
+                <div class="ph"><span><i class="fas fa-id-card me-2" style="color:var(--info)"></i>Personal Information</span></div>
+                {% for field in form %}
+                    {% if field.name == 'employee_id' or field.name == 'name' or field.name == 'age_group' or field.name == 'gender' %}
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:.82rem;color:var(--t2);font-weight:500">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}<div style="color:var(--err);font-size:.75rem;margin-top:4px">{{ error }}</div>{% endfor %}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="panel">
+                <div class="ph"><span><i class="fas fa-briefcase me-2" style="color:var(--warn)"></i>Professional Information</span></div>
+                {% for field in form %}
+                    {% if field.name == 'department' or field.name == 'designation' or field.name == 'experience_years' or field.name == 'performance_rating' %}
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:.82rem;color:var(--t2);font-weight:500">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}<div style="color:var(--err);font-size:.75rem;margin-top:4px">{{ error }}</div>{% endfor %}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+            <button type="submit" style="width:100%;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;transition:.2s" onmouseover="this.style.filter='brightness(1.15)'" onmouseout="this.style.filter='none'">
+                <i class="fas fa-plus-circle me-2"></i>Add Employee to System
+            </button>
+        </div>
+    </div>
+</form>
+
+<div class="panel mt-4">
+    <div class="ph"><span><i class="fas fa-info-circle me-2" style="color:var(--info)"></i>Auto-Assignment Rules</span></div>
+    <div style="font-size:.82rem;color:var(--t2);line-height:1.8">
+        Reward tiers are <strong>automatically assigned</strong> based on Performance Rating:<br>
+        <span style="color:#ffd700">★</span> <strong>≥ 4.5</strong> → Strategic Excellence Award &nbsp;|&nbsp;
+        <span style="color:#c0c0c0">★</span> <strong>≥ 4.2</strong> → Outstanding Performer &nbsp;|&nbsp;
+        <span style="color:#cd7f32">★</span> <strong>≥ 4.0</strong> → High Achiever &nbsp;|&nbsp;
+        <span style="color:#4ecca3">★</span> <strong>≥ 3.8</strong> → Rising Star &nbsp;|&nbsp;
+        <span style="color:#636e72">★</span> <strong>Below 3.8</strong> → None (can be manually overridden on dashboard)
+    </div>
+</div>
+{% endblock %}

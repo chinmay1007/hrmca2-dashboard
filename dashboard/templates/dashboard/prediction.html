@@ -1,0 +1,69 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}AI Predictor — MYL Organics{% endblock %}
+{% block content %}
+<h1 style="font-size:1.4rem;font-weight:700;margin-bottom:18px"><i class="fas fa-brain me-2" style="color:var(--accent)"></i>AI Eligibility Predictor</h1>
+<p style="color:var(--t2);font-size:.85rem;margin-bottom:24px">Input metrics and set <strong>custom thresholds</strong> to evaluate reward eligibility.</p>
+
+<form method="post">
+{% csrf_token %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="panel">
+            <div class="ph"><span><i class="fas fa-user me-2" style="color:var(--info)"></i>Employee Metrics</span><span class="badge" style="background:var(--info);font-size:.63rem">INPUT</span></div>
+            {% for f in form %}{% if "threshold" not in f.name %}
+            <div class="mb-3"><label class="form-label" style="font-size:.8rem;color:var(--t2);font-weight:500">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div style="color:var(--err);font-size:.73rem;margin-top:4px">{{ e }}</div>{% endfor %}</div>
+            {% endif %}{% endfor %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="panel" style="border-color:var(--info)">
+            <div class="ph"><span><i class="fas fa-sliders-h me-2" style="color:var(--warn)"></i>Custom Thresholds</span><span class="badge" style="background:var(--warn);font-size:.63rem">RULES</span></div>
+            <div style="background:#1e293b;border-radius:8px;padding:11px 14px;margin-bottom:14px;font-size:.76rem;color:var(--t2);line-height:1.5">
+                <i class="fas fa-info-circle me-1" style="color:var(--info)"></i>
+                If the employee's value is <strong>below any threshold</strong>, they are automatically ineligible.
+            </div>
+            {% for f in form %}{% if "threshold" in f.name %}
+            <div class="mb-3"><label class="form-label" style="font-size:.8rem;color:var(--t2);font-weight:500">{{ f.label }}</label>{{ f }}</div>
+            {% endif %}{% endfor %}
+        </div>
+        <button type="submit" style="width:100%;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--accent),#8b5cf6);color:#fff;font-weight:700;font-size:.95rem;cursor:pointer;transition:.2s" onmouseover="this.style.filter='brightness(1.15)'" onmouseout="this.style.filter='none'">
+            <i class="fas fa-rocket me-2"></i>Run AI Evaluation
+        </button>
+    </div>
+</div>
+</form>
+
+{% if prediction_result %}
+<div class="panel mt-4" style="border-left:5px solid {% if reward_type and reward_type != 'None' %}var(--ok){% else %}var(--err){% endif %}">
+    <div class="ph"><span><i class="fas fa-poll me-2"></i>Assessment Result</span></div>
+    <h3 style="font-size:1.15rem;margin-bottom:12px">{{ prediction_result }}</h3>
+    {% if details %}
+        {% if reward_type and reward_type != 'None' %}
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+            <div style="width:46px;height:46px;border-radius:50%;background:{{ details.color }};display:flex;align-items:center;justify-content:center"><i class="{{ details.icon }}" style="font-size:1.2rem;color:#fff"></i></div>
+            <div><div style="font-weight:700;font-size:.95rem">{{ reward_type }}</div><div style="font-size:.75rem;color:var(--t2)">Recommended Reward</div></div>
+        </div>
+        <div style="font-size:.85rem;font-weight:600;margin-bottom:8px">Perks & Benefits:</div>
+        <div class="row g-2">{% for p in details.perks %}<div class="col-md-6"><div style="background:#1e293b;border-radius:8px;padding:9px 13px;font-size:.8rem"><i class="fas fa-check-circle me-2" style="color:var(--ok)"></i>{{ p }}</div></div>{% endfor %}</div>
+        {% else %}
+        <div style="background:#1e293b;border-radius:8px;padding:12px 16px;margin-top:8px"><i class="fas fa-arrow-up me-2" style="color:var(--warn)"></i><span style="font-size:.83rem;color:var(--t2)">Improve metrics above thresholds to qualify.</span></div>
+        {% endif %}
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Reward Catalog -->
+<div class="panel mt-4">
+    <div class="ph"><span><i class="fas fa-gift me-2" style="color:var(--warn)"></i>Reward Catalog</span><span class="badge" style="background:var(--warn);color:#000;font-size:.63rem">8 TIERS</span></div>
+    <div class="row g-3">
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #ffd700"><i class="fas fa-crown" style="font-size:1.5rem;color:#ffd700"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">Strategic Excellence</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹50K + Stock Options</div></div></div>
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #c0c0c0"><i class="fas fa-medal" style="font-size:1.5rem;color:#c0c0c0"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">Outstanding</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹30K + Paid Leaves</div></div></div>
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #cd7f32"><i class="fas fa-award" style="font-size:1.5rem;color:#cd7f32"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">High Achiever</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹15K + Conference</div></div></div>
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #4ecca3"><i class="fas fa-star" style="font-size:1.5rem;color:#4ecca3"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">Rising Star</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹5K + Mentorship</div></div></div>
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #ff6b6b"><i class="fas fa-bolt" style="font-size:1.5rem;color:#ff6b6b"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">Spot Bonus</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹10K Instant</div></div></div>
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #6c5ce7"><i class="fas fa-users" style="font-size:1.5rem;color:#6c5ce7"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">Team Leadership</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹20K + Workshop</div></div></div>
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #00cec9"><i class="fas fa-lightbulb" style="font-size:1.5rem;color:#00cec9"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">Innovation</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹25K Fund</div></div></div>
+        <div class="col-md-3"><div style="background:#1e293b;border-radius:10px;padding:14px;text-align:center;border-top:3px solid #e17055"><i class="fas fa-chalkboard-teacher" style="font-size:1.5rem;color:#e17055"></i><div style="font-weight:600;font-size:.82rem;margin-top:7px">Mentorship</div><div style="font-size:.7rem;color:var(--t2);margin-top:3px">₹10K + Blog</div></div></div>
+    </div>
+</div>
+{% endblock %}

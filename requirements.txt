@@ -1,0 +1,9 @@
+Django>=5.0,<7.0
+pandas>=2.0
+plotly>=5.0
+joblib>=1.0
+scikit-learn>=1.0
+whitenoise>=6.0
+gunicorn>=21.0
+openpyxl>=3.0
+numpy>=1.24

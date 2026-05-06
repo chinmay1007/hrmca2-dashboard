@@ -1,0 +1,12 @@
+Employee_ID,Timestamp,Employee_Name,Age_Group,Company_Name,Department,Designation,Experience_Years,Performance_Rating,Gender
+EMP001,2026-04-02 17:03:03,Tammana Sharma,25-30,MYL Organics,HR,HR Manager,6,4.5,Female
+EMP002,2026-04-02 17:03:04,Priya,20-25,MYL Organics,Customer Support,Customer Care Executive,2,3.8,Female
+EMP003,2026-04-02 17:03:06,Loveleen,20-25,MYL Organics,Customer Support,Customer Care Executive,2,4.0,Female
+EMP004,2026-04-02 17:07:25,Kamaljeet,30-35,MYL Organics,Customer Support,Customer Care Executive,5,4.2,Female
+EMP005,2026-04-02 17:07:32,Tanya,20-25,MYL Organics,Customer Support,Customer Care Executive,1,3.5,Female
+EMP006,2026-04-02 17:09:01,Pooja,25-30,MYL Organics,Customer Support,Customer Care Executive,3,3.9,Female
+EMP007,2026-04-02 17:09:30,Ashma Arora,35+,MYL Organics,Customer Support,Customer Care Executive,8,4.6,Female
+EMP008,2026-04-15 10:12:00,Rahul Mehta,25-30,MYL Organics,IT,Software Developer,4,4.3,Male
+EMP009,2026-04-15 10:15:00,Vikash Singh,30-35,MYL Organics,Sales,Sales Manager,7,4.1,Male
+EMP010,2026-04-15 10:18:00,Arjun Patel,20-25,MYL Organics,Marketing,Marketing Executive,2,3.6,Male
+EMP011,2026-04-15 10:22:00,Deepak Verma,35+,MYL Organics,Operations,Operations Lead,10,4.7,Male

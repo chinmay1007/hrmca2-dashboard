@@ -1,0 +1,466 @@
+{% extends 'dashboard/base.html' %}
+{% block extra_head %}<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+/* ── FILTER PANEL ── */
+.filter-panel {
+    background: var(--card);
+    border: 1px solid var(--bdr);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+}
+.filter-group { display: flex; flex-direction: column; gap: 4px; min-width: 140px; flex: 1; }
+.filter-group label { font-size: .7rem; font-weight: 600; color: var(--t2); text-transform: uppercase; letter-spacing: .05em; }
+.filter-group select, .filter-group input[type=range] { background: #1e293b; color: #fff; border: 1px solid var(--bdr); border-radius: 8px; padding: 7px 11px; font-size: .82rem; cursor: pointer; }
+.filter-group select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--glow); }
+.range-display { font-size: .72rem; color: var(--accent); font-weight: 600; text-align: center; margin-top: 2px; }
+.filter-actions { display: flex; gap: 8px; align-items: flex-end; }
+.filter-badge {
+    background: var(--accent); color: #fff; font-size: .65rem; font-weight: 700;
+    border-radius: 999px; padding: 2px 7px; display: inline-block; margin-left: 6px;
+    animation: pulse 1s ease-in-out;
+}
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.15)} }
+.chart-loading { display: flex; align-items: center; justify-content: center; height: 280px; color: var(--t2); font-size: .82rem; flex-direction: column; gap: 10px; }
+.chart-overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(17,24,39,0.85); border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 10px; z-index: 10;
+    font-size: .82rem; color: var(--t2);
+}
+.kpi-change { font-size: .68rem; margin-top: 2px; }
+.kpi-change.up { color: var(--ok); }
+.kpi-change.down { color: var(--err); }
+</style>
+{% endblock %}
+{% block title %}Dashboard — MYL Organics{% endblock %}
+{% block content %}
+
+<!-- Header Row -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 style="font-size:1.4rem;font-weight:700;margin:0">Workforce Intelligence</h1>
+        <div style="font-size:.72rem;color:var(--t2);margin-top:2px">MYL Organics · Live Data · <span id="lastRefresh">Just loaded</span></div>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'dashboard:add_employee' %}" class="btn-g"><i class="fas fa-user-plus me-1"></i>Add Employee</a>
+        <button class="btn-a" id="btnAI" onclick="refreshInsights()"><i class="fas fa-brain me-1"></i>Generate AI Insights</button>
+    </div>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="panel kpi">
+            <div class="kpi-v" id="kpiTotal" style="color:var(--accent)">{{ total_employees }}</div>
+            <div class="kpi-l">Total Workforce <span id="kpiTotalBadge"></span></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="panel kpi">
+            <div class="kpi-v" id="kpiEligible" style="color:var(--ok)">{{ eligible_for_reward }}</div>
+            <div class="kpi-l">Rewarded Employees</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="panel kpi">
+            <div class="kpi-v" id="kpiRating" style="color:var(--warn)">{{ avg_rating }}/5</div>
+            <div class="kpi-l">Avg Performance Rating</div>
+        </div>
+    </div>
+</div>
+
+<!-- ── FILTER / SLICER PANEL ── -->
+<div class="filter-panel" id="filterPanel">
+    <div style="font-size:.82rem;font-weight:700;color:var(--t1);display:flex;align-items:center;gap:8px;min-width:100%">
+        <i class="fas fa-filter" style="color:var(--accent)"></i>
+        Dashboard Filters &amp; Slicers
+        <span style="font-size:.7rem;color:var(--t2);font-weight:400;margin-left:4px">— All charts and KPIs update instantly</span>
+        <span id="activeFiltersCount" class="filter-badge" style="display:none">0 active</span>
+    </div>
+
+    <div class="filter-group">
+        <label><i class="fas fa-building me-1"></i>Department</label>
+        <select id="fChartDept" onchange="applyChartFilters()">
+            <option value="">All Departments</option>
+            {% for d in departments_json|safe %}{% endfor %}
+        </select>
+    </div>
+
+    <div class="filter-group">
+        <label><i class="fas fa-venus-mars me-1"></i>Gender</label>
+        <select id="fChartGender" onchange="applyChartFilters()">
+            <option value="">All Genders</option>
+        </select>
+    </div>
+
+    <div class="filter-group">
+        <label><i class="fas fa-gift me-1"></i>Reward Type</label>
+        <select id="fChartReward" onchange="applyChartFilters()">
+            <option value="">All Rewards</option>
+            {% for o in reward_options %}<option value="{{ o }}">{{ o }}</option>{% endfor %}
+        </select>
+    </div>
+
+    <div class="filter-group" style="min-width:180px">
+        <label><i class="fas fa-star me-1"></i>Min Rating: <span id="ratMinVal">{{ min_rating }}</span></label>
+        <input type="range" id="fRatMin" min="{{ min_rating }}" max="{{ max_rating }}" step="0.1"
+               value="{{ min_rating }}" oninput="document.getElementById('ratMinVal').textContent=parseFloat(this.value).toFixed(1);applyChartFilters()">
+    </div>
+
+    <div class="filter-group" style="min-width:180px">
+        <label><i class="fas fa-star me-1"></i>Max Rating: <span id="ratMaxVal">{{ max_rating }}</span></label>
+        <input type="range" id="fRatMax" min="{{ min_rating }}" max="{{ max_rating }}" step="0.1"
+               value="{{ max_rating }}" oninput="document.getElementById('ratMaxVal').textContent=parseFloat(this.value).toFixed(1);applyChartFilters()">
+    </div>
+
+    <div class="filter-actions">
+        <button class="btn-a" onclick="resetChartFilters()" style="background:#475569">
+            <i class="fas fa-undo me-1"></i>Reset
+        </button>
+        <button class="btn-a" onclick="applyChartFilters()" id="btnRefreshCharts">
+            <i class="fas fa-sync-alt me-1"></i>Refresh
+        </button>
+    </div>
+</div>
+
+<!-- AI Insights -->
+<div class="panel mb-3" id="insP">
+    <div class="ph"><span><i class="fas fa-brain me-2" style="color:var(--accent)"></i>AI Strategic Insights</span><span class="badge" style="background:var(--accent);font-size:.68rem" id="iCnt">—</span></div>
+    <div id="iBox"><div class="text-center py-3" style="color:var(--t2)"><i class="fas fa-robot" style="font-size:1.8rem;opacity:.3"></i><div class="mt-2" style="font-size:.82rem">Click "Generate AI Insights" to analyze.</div></div></div>
+</div>
+
+<!-- Charts Row 1: 3 charts -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-4">
+        <div class="panel" style="padding:8px 12px;position:relative">
+            <div id="c_dept_overlay" class="chart-overlay" style="display:none"><span class="sp"></span><div>Filtering…</div></div>
+            <div id="c_dept" style="height:280px"></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="panel" style="padding:8px 12px;position:relative">
+            <div id="c_gender_overlay" class="chart-overlay" style="display:none"><span class="sp"></span><div>Filtering…</div></div>
+            <div id="c_gender" style="height:280px"></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="panel" style="padding:8px 12px;position:relative">
+            <div id="c_reward_overlay" class="chart-overlay" style="display:none"><span class="sp"></span><div>Filtering…</div></div>
+            <div id="c_reward" style="height:280px"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row 2: 4 charts -->
+<div class="row g-3 mb-3">
+    <div class="col-lg-6">
+        <div class="panel" style="padding:8px 12px;position:relative">
+            <div id="c_exp_overlay" class="chart-overlay" style="display:none"><span class="sp"></span><div>Filtering…</div></div>
+            <div id="c_exp" style="height:300px"></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="panel" style="padding:8px 12px;position:relative">
+            <div id="c_age_overlay" class="chart-overlay" style="display:none"><span class="sp"></span><div>Filtering…</div></div>
+            <div id="c_age" style="height:300px"></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="panel" style="padding:8px 12px;position:relative">
+            <div id="c_rating_overlay" class="chart-overlay" style="display:none"><span class="sp"></span><div>Filtering…</div></div>
+            <div id="c_rating" style="min-height:300px"></div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="panel" style="padding:8px 12px;position:relative">
+            <div id="c_dept_count_overlay" class="chart-overlay" style="display:none"><span class="sp"></span><div>Filtering…</div></div>
+            <div id="c_dept_count" style="height:300px"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Reward Tier Methodology -->
+<div class="panel mb-3" style="border-left:4px solid var(--warn)">
+    <div class="ph"><span><i class="fas fa-balance-scale me-2" style="color:var(--warn)"></i>Reward Tier Methodology</span><span class="badge" style="background:var(--warn);color:#000;font-size:.63rem">TRANSPARENCY</span></div>
+    <div style="font-size:.82rem;color:var(--t2);margin-bottom:12px;line-height:1.7">Reward tiers are assigned <strong>automatically based on Performance Rating</strong> for fair, consistent evaluation.</div>
+    <div class="row g-2">
+        <div class="col-md-3 col-6"><div style="background:#1e293b;border-radius:8px;padding:10px 13px;border-top:3px solid #ffd700;text-align:center"><i class="fas fa-crown" style="color:#ffd700;font-size:1.1rem"></i><div style="font-weight:700;font-size:.78rem;margin-top:4px">Strategic Excellence</div><div style="font-size:1.1rem;font-weight:700;color:#ffd700;margin:4px 0">≥ 4.5</div><div style="font-size:.68rem;color:var(--t2)">₹50K + Stock Options</div></div></div>
+        <div class="col-md-3 col-6"><div style="background:#1e293b;border-radius:8px;padding:10px 13px;border-top:3px solid #c0c0c0;text-align:center"><i class="fas fa-medal" style="color:#c0c0c0;font-size:1.1rem"></i><div style="font-weight:700;font-size:.78rem;margin-top:4px">Outstanding Performer</div><div style="font-size:1.1rem;font-weight:700;color:#c0c0c0;margin:4px 0">≥ 4.2</div><div style="font-size:.68rem;color:var(--t2)">₹30K + Paid Leaves</div></div></div>
+        <div class="col-md-3 col-6"><div style="background:#1e293b;border-radius:8px;padding:10px 13px;border-top:3px solid #cd7f32;text-align:center"><i class="fas fa-award" style="color:#cd7f32;font-size:1.1rem"></i><div style="font-weight:700;font-size:.78rem;margin-top:4px">High Achiever</div><div style="font-size:1.1rem;font-weight:700;color:#cd7f32;margin:4px 0">≥ 4.0</div><div style="font-size:.68rem;color:var(--t2)">₹15K + Conference</div></div></div>
+        <div class="col-md-3 col-6"><div style="background:#1e293b;border-radius:8px;padding:10px 13px;border-top:3px solid #4ecca3;text-align:center"><i class="fas fa-star" style="color:#4ecca3;font-size:1.1rem"></i><div style="font-weight:700;font-size:.78rem;margin-top:4px">Rising Star</div><div style="font-size:1.1rem;font-weight:700;color:#4ecca3;margin:4px 0">≥ 3.8</div><div style="font-size:.68rem;color:var(--t2)">₹5K + Mentorship</div></div></div>
+    </div>
+</div>
+
+<!-- Employee Table -->
+<div class="panel">
+    <div class="ph"><span><i class="fas fa-users me-2"></i>Employee Reward Management</span><span style="font-size:.72rem;color:var(--t2)">Showing <strong id="rC">0</strong> employees</span></div>
+    <div class="toolbar mb-3">
+        <input type="text" id="sI" placeholder="🔍 Search name, dept, ID…" style="flex:1;min-width:180px" oninput="aF()">
+        <select id="fD" onchange="aF()" style="min-width:130px"><option value="">All Depts</option></select>
+        <select id="fR" onchange="aF()" style="min-width:140px"><option value="">All Rewards</option>{% for o in reward_options %}<option value="{{ o }}">{{ o }}</option>{% endfor %}</select>
+        <select id="fA" onchange="aF()" style="min-width:140px"><option value="">All Actions</option>{% for o in action_options %}<option value="{{ o }}">{{ o }}</option>{% endfor %}</select>
+        <button class="btn-a" onclick="rF()" style="background:#475569"><i class="fas fa-undo me-1"></i>Reset</button>
+    </div>
+    <div style="overflow-x:auto;max-height:480px;overflow-y:auto">
+        <table class="dt" id="eT"><thead><tr>
+            <th>Employee</th><th>Department</th><th>Designation</th><th>Exp</th><th>Rating</th><th>Age</th><th>Gender</th><th>Reward Status</th><th>Action</th><th>Notes</th>
+        </tr></thead><tbody id="eTB"></tbody></table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── RAW DATA FROM DJANGO ──
+const E_ALL = {{ employees_json|safe }};
+const CD_INIT = JSON.parse('{{ charts_json|safe|escapejs }}');
+const DEPTS = {{ departments_json|safe }};
+const GENDERS = {{ genders_json|safe }};
+const RO = {{ reward_options|safe }};
+const AO = {{ action_options|safe }};
+const RATING_MIN = {{ min_rating }};
+const RATING_MAX = {{ max_rating }};
+
+// Populate chart filter selects
+document.getElementById('fChartDept').innerHTML +=
+    DEPTS.map(d => `<option value="${d}">${d}</option>`).join('');
+document.getElementById('fChartGender').innerHTML +=
+    GENDERS.map(g => `<option value="${g}">${g}</option>`).join('');
+
+// Populate table dept select
+document.getElementById('fD').innerHTML +=
+    DEPTS.map(d => `<option value="${d}">${d}</option>`).join('');
+
+// ── CHART CONFIG ──
+const CFG = { responsive: true, displayModeBar: true, displaylogo: false,
+    modeBarButtonsToRemove: ['toImage','sendDataToCloud','zoom2d','pan2d','select2d','lasso2d','zoomIn2d','zoomOut2d','autoScale2d'] };
+
+// Current employee array (filtered)
+let E = [...E_ALL];
+
+// ── INITIAL CHART RENDER ──
+const CHART_MAP = [
+    ['dept_chart',       'c_dept'],
+    ['gender_chart',     'c_gender'],
+    ['reward_chart',     'c_reward'],
+    ['exp_chart',        'c_exp'],
+    ['age_chart',        'c_age'],
+    ['rating_chart',     'c_rating'],
+    ['dept_count_chart', 'c_dept_count'],
+];
+function renderCharts(chartData) {
+    CHART_MAP.forEach(([key, divId]) => {
+        const el = document.getElementById(divId);
+        if (!el) return;
+        // Hide overlay
+        const overlay = document.getElementById(divId + '_overlay');
+        if (overlay) overlay.style.display = 'none';
+
+        if (chartData[key]) {
+            const fig = JSON.parse(chartData[key]);
+            // Always purge then newPlot to avoid stale state
+            Plotly.purge(divId);
+            Plotly.newPlot(divId, fig.data, fig.layout, CFG);
+        } else {
+            Plotly.purge(divId);
+            el.innerHTML = '<div class="chart-loading" style="color:var(--t2);font-size:.8rem"><i class="fas fa-inbox" style="font-size:1.5rem;opacity:.3"></i><div>No data for current filters</div></div>';
+        }
+    });
+    document.getElementById('lastRefresh').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+renderCharts(CD_INIT);
+
+// ── LIVE FILTER APPLICATION ──
+let filterDebounce = null;
+
+function applyChartFilters() {
+    clearTimeout(filterDebounce);
+    filterDebounce = setTimeout(_doApplyFilters, 300);
+}
+
+async function _doApplyFilters() {
+    const dept    = document.getElementById('fChartDept').value;
+    const gender  = document.getElementById('fChartGender').value;
+    const reward  = document.getElementById('fChartReward').value;
+    const ratMin  = document.getElementById('fRatMin').value;
+    const ratMax  = document.getElementById('fRatMax').value;
+
+    // Count active filters for badge
+    const activeCount = [dept, gender, reward,
+        ratMin != RATING_MIN ? ratMin : '',
+        ratMax != RATING_MAX ? ratMax : ''].filter(Boolean).length;
+    const badge = document.getElementById('activeFiltersCount');
+    if (activeCount > 0) {
+        badge.style.display = 'inline-block';
+        badge.textContent = activeCount + ' active';
+    } else {
+        badge.style.display = 'none';
+    }
+
+    // Show loading state
+    const btn = document.getElementById('btnRefreshCharts');
+    btn.innerHTML = '<span class="sp me-1"></span>Updating…';
+    btn.disabled = true;
+
+    // Show overlays
+    CHART_MAP.forEach(([, divId]) => {
+        const overlay = document.getElementById(divId + '_overlay');
+        if (overlay) overlay.style.display = 'flex';
+    });
+
+    try {
+        const params = new URLSearchParams({ dept, gender, reward, rat_min: ratMin, rat_max: ratMax });
+        const res = await fetch('/api/chart-data/?' + params);
+        const data = await res.json();
+
+        renderCharts(data.charts);
+
+        // Update KPIs
+        animateKPI('kpiTotal', data.kpi.total);
+        animateKPI('kpiEligible', data.kpi.eligible);
+        document.getElementById('kpiRating').textContent = data.kpi.avg_rating + '/5';
+
+        // Update table employees to filtered set
+        E = data.employees;
+        aF();
+
+        showToast(`Filters applied — ${data.kpi.total} employees shown`, 'info');
+    } catch(err) {
+        showToast('Failed to apply filters', 'error');
+        console.error(err);
+    } finally {
+        btn.innerHTML = '<i class="fas fa-sync-alt me-1"></i>Refresh';
+        btn.disabled = false;
+    }
+}
+
+function resetChartFilters() {
+    document.getElementById('fChartDept').value = '';
+    document.getElementById('fChartGender').value = '';
+    document.getElementById('fChartReward').value = '';
+    document.getElementById('fRatMin').value = RATING_MIN;
+    document.getElementById('fRatMax').value = RATING_MAX;
+    document.getElementById('ratMinVal').textContent = RATING_MIN;
+    document.getElementById('ratMaxVal').textContent = RATING_MAX;
+    document.getElementById('activeFiltersCount').style.display = 'none';
+    // Restore full data
+    E = [...E_ALL];
+    renderCharts(CD_INIT);
+    animateKPI('kpiTotal', E_ALL.length);
+    animateKPI('kpiEligible', E_ALL.filter(e => e.reward_type !== 'None').length);
+    aF();
+    showToast('Filters reset', 'info');
+}
+
+// ── KPI ANIMATION ──
+function animateKPI(id, target) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const start = parseInt(el.textContent) || 0;
+    const diff = target - start;
+    const dur = 400;
+    const steps = 20;
+    let step = 0;
+    const interval = setInterval(() => {
+        step++;
+        el.textContent = Math.round(start + (diff * step / steps));
+        if (step >= steps) { clearInterval(interval); el.textContent = target; }
+    }, dur / steps);
+}
+
+// ── TABLE HELPERS ──
+function oH(opts, sel) {
+    return opts.map(o => `<option value="${o}"${o === sel ? ' selected' : ''}>${o}</option>`).join('');
+}
+function pc(v) { return v >= 4.2 ? '#10b981' : v >= 3.8 ? '#f59e0b' : '#ef4444'; }
+function rT(data) {
+    const tb = document.getElementById('eTB');
+    tb.innerHTML = '';
+    document.getElementById('rC').textContent = data.length;
+    data.forEach(e => {
+        const ini = e.name.split(' ').map(w => w[0]).join('').substring(0, 2);
+        const tr = document.createElement('tr');
+        const rw = ((e.performance_rating / 5) * 100).toFixed(0);
+        tr.innerHTML = `
+        <td><div style="display:flex;align-items:center;gap:9px">
+            <div style="width:30px;height:30px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:.68rem;font-weight:700">${ini}</div>
+            <div><div style="font-weight:600;font-size:.82rem">${e.name}</div><div style="font-size:.68rem;color:var(--t2)">${e.employee_id}</div></div>
+        </div></td>
+        <td>${e.department}</td>
+        <td style="font-size:.8rem">${e.designation || ''}</td>
+        <td style="font-weight:600">${e.experience_years}y</td>
+        <td><span style="font-weight:700;color:${pc(e.performance_rating)}">${e.performance_rating}/5</span>
+            <div class="mp"><div class="mpb" style="width:${rw}%;background:${pc(e.performance_rating)}"></div></div></td>
+        <td style="font-size:.8rem">${e.age_group}</td>
+        <td style="font-size:.8rem">${e.gender}</td>
+        <td><select class="isel" data-field="reward_type" onchange="sF(this,${e.id})">${oH(RO, e.reward_type)}</select></td>
+        <td><select class="isel" data-field="action_status" onchange="sF(this,${e.id})">${oH(AO, e.action_status)}</select></td>
+        <td><input class="ninp" type="text" value="${e.notes || ''}" placeholder="Add note…" data-field="notes" onchange="sF(this,${e.id})"/></td>`;
+        tb.appendChild(tr);
+    });
+}
+rT(E_ALL);
+
+async function sF(el, id) {
+    const f = el.dataset.field, v = el.value;
+    el.classList.remove('saved');
+    try {
+        const r = await fetch('/api/update-employee/', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, field: f, value: v })
+        });
+        const d = await r.json();
+        if (r.ok) {
+            el.classList.add('saved');
+            showToast(`${d.name}: ${f.replace('_', ' ')} → ${v}`);
+            setTimeout(() => el.classList.remove('saved'), 2000);
+            const emp = E_ALL.find(e => e.id === id);
+            if (emp) emp[f] = v;
+            // Refresh charts to reflect reward_type change
+            if (f === 'reward_type') applyChartFilters();
+        } else showToast(`Error: ${d.error}`, 'error');
+    } catch(e) { showToast('Network error', 'error'); }
+}
+
+function aF() {
+    const q = document.getElementById('sI').value.toLowerCase();
+    const d = document.getElementById('fD').value;
+    const r = document.getElementById('fR').value;
+    const a = document.getElementById('fA').value;
+    rT(E.filter(e =>
+        (!q || e.name.toLowerCase().includes(q) || e.department.toLowerCase().includes(q) || e.employee_id.toLowerCase().includes(q)) &&
+        (!d || e.department === d) && (!r || e.reward_type === r) && (!a || e.action_status === a)
+    ));
+}
+function rF() {
+    ['sI', 'fD', 'fR', 'fA'].forEach(id => document.getElementById(id).value = '');
+    rT(E);
+}
+
+// ── AI INSIGHTS ──
+async function refreshInsights() {
+    const btn = document.getElementById('btnAI'), box = document.getElementById('iBox');
+    btn.disabled = true; btn.innerHTML = '<span class="sp me-2"></span>Analyzing…';
+    box.innerHTML = '<div class="text-center py-3"><span class="sp"></span><div class="mt-2" style="font-size:.8rem;color:var(--t2)">Running AI analysis…</div></div>';
+    try {
+        const r = await fetch('/api/ai-insights/');
+        const d = await r.json();
+        const ins = d.insights;
+        document.getElementById('iCnt').textContent = ins.length + ' insights';
+        const cm = { warning: '#f59e0b', danger: '#ef4444', info: '#3b82f6', primary: '#6366f1', success: '#10b981', secondary: '#64748b' };
+        box.innerHTML = ins.map(i => `<div class="ic" style="border-left-color:${cm[i.color] || cm.info}"><div class="ic-t"><i class="${i.icon} me-2" style="color:${cm[i.color] || cm.info}"></i>${i.title}</div><div class="ic-x">${i.text}</div></div>`).join('');
+        showToast(`${ins.length} insights generated`, 'info');
+    } catch(e) {
+        box.innerHTML = '<div class="text-danger p-3">Failed to load insights.</div>';
+        showToast('Failed', 'error');
+    }
+    btn.disabled = false; btn.innerHTML = '<i class="fas fa-brain me-1"></i>Generate AI Insights';
+}
+</script>
+{% endblock %}
